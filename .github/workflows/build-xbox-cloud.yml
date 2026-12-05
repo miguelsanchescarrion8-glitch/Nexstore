@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   build-gr33n:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 360
 
     steps:
@@ -23,33 +23,53 @@ jobs:
           ref: main
           path: gr33n
 
+      - name: Setup Python 2.7
+        uses: actions/setup-python@v5
+        with:
+          python-version: '2.7.18'
+
       - name: Install dependencies
         run: |
           set -e
           sudo apt-get update
+
           sudo apt-get install -y \
-            build-essential autoconf automake \
-            bison flex git libelf-dev libgmp-dev \
-            libncurses5-dev libssl-dev libtool \
-            libtool-bin make patch pkg-config \
-            python2.7 python3 texinfo wget curl \
+            build-essential \
+            autoconf \
+            automake \
+            bison \
+            flex \
+            git \
+            libelf-dev \
+            libgmp-dev \
+            libncurses-dev \
+            libssl-dev \
+            libtool \
+            libtool-bin \
+            make \
+            patch \
+            pkg-config \
+            python3 \
+            texinfo \
+            wget \
+            curl \
             zlib1g-dev
 
-          sudo ln -sf /usr/bin/python2.7 /usr/bin/python
+          python --version
 
       - name: Install NVIDIA Cg Toolkit
         run: |
           set -e
+
           curl -fL \
             "https://developer.download.nvidia.com/cg/Cg_3.1/Cg-3.1_April2012_x86_64.tgz" \
             -o /tmp/cg.tgz
 
           sudo tar -xzf /tmp/cg.tgz -C /
 
-          echo "/usr/lib64" | sudo tee /etc/ld.so.conf.d/cg.conf
           sudo ldconfig
 
-          echo "LD_LIBRARY_PATH=/usr/lib64:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+          find /usr -name 'libCg.so*' -o -name 'cgcomp' 2>/dev/null
 
       - name: Download PS3 toolchain
         run: |
@@ -59,7 +79,8 @@ jobs:
             "https://cdn.hddj.top/ps3dev/ps3toolchain/releases/download/2026-06-09/ps3dev-92534e60-ubuntu-latest.tar.gz" \
             -o /tmp/ps3dev.tar.gz
 
-          tar -xzf /tmp/ps3dev.tar.gz -C "$GITHUB_WORKSPACE"
+          tar -xzf /tmp/ps3dev.tar.gz \
+            -C "$GITHUB_WORKSPACE"
 
           test -x "$GITHUB_WORKSPACE/ps3dev/ppu/bin/ppu-gcc"
 
@@ -73,9 +94,17 @@ jobs:
       - name: Verify compiler and shaders
         run: |
           set -e
+
           ppu-gcc --version
+
           test -f "$PSL1GHT/ppu_rules"
-          command -v cgcomp
+
+          echo "PS3 toolchain encontrada"
+
+          command -v cgcomp || {
+            echo "ERRO: cgcomp nao encontrado"
+            exit 1
+          }
 
       - name: Install pthread-emb
         shell: bash
@@ -89,7 +118,8 @@ jobs:
           mkdir -p pthread-emb
 
           tar -xzf /tmp/pthread-emb.tar.gz \
-            --strip-components=1 -C pthread-emb
+            --strip-components=1 \
+            -C pthread-emb
 
           cd pthread-emb/platform/psl1ght
 
@@ -98,40 +128,62 @@ jobs:
           test -f "$PS3DEV/ppu/include/pthread.h"
           test -f "$PS3DEV/ppu/lib/libpthread.a"
 
+          echo "pthread-emb instalado"
+
       - name: Build mbedTLS
         working-directory: gr33n
-        run: sh deps/build-mbedtls.sh
+        run: |
+          set -e
+          sh deps/build-mbedtls.sh
 
       - name: Build libSRTP
         working-directory: gr33n
-        run: sh deps/build-libsrtp.sh
+        run: |
+          set -e
+          sh deps/build-libsrtp.sh
 
       - name: Build usrsctp
         working-directory: gr33n
-        run: sh deps/build-usrsctp.sh
+        run: |
+          set -e
+          sh deps/build-usrsctp.sh
 
       - name: Build libpeer
         working-directory: gr33n
-        run: sh deps/build-libpeer.sh
+        run: |
+          set -e
+          sh deps/build-libpeer.sh
 
       - name: Build Opus
         working-directory: gr33n
-        run: sh deps/build-opus.sh
+        run: |
+          set -e
+          sh deps/build-opus.sh
 
       - name: Compile GR33N
         working-directory: gr33n
-        run: make -j2
+        run: |
+          set -e
+          make -j2
 
       - name: Verify SELF
         working-directory: gr33n
-        run: test -s gr33n.self
+        run: |
+          set -e
+          test -s gr33n.self
+          echo "GR33N SELF gerado"
 
       - name: Create PKG
         working-directory: gr33n
-        run: make pkg
+        run: |
+          set -e
+          make pkg
 
       - name: Verify PKG
-        run: test -s gr33n/gr33n.pkg
+        run: |
+          set -e
+          test -s gr33n/gr33n.pkg
+          echo "PKG gerado com sucesso"
 
       - name: Upload PKG
         uses: actions/upload-artifact@v4
