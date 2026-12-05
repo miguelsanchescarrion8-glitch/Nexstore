@@ -1,4 +1,49 @@
 
+name: Build Xbox Cloud Gaming (GR33N)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-gr33n:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout Nexstore
+        uses: actions/checkout@v4
+
+      - name: Checkout GR33N
+        uses: actions/checkout@v4
+        with:
+          repository: actuallyniaxx/GR33N
+          ref: main
+          path: gr33n
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential autoconf automake bison flex git libelf-dev libgmp-dev libncurses5-dev libssl-dev libtool libtool-bin make patch pkg-config python3 texinfo wget curl zlib1g-dev
+
+      - name: Download PS3 toolchain
+        run: |
+          set -e
+          curl -fL "https://cdn.hddj.top/ps3dev/ps3toolchain/releases/download/2026-06-09/ps3dev-92534e60-ubuntu-latest.tar.gz" -o /tmp/ps3dev.tar.gz
+          tar -xzf /tmp/ps3dev.tar.gz -C "$GITHUB_WORKSPACE"
+          test -x "$GITHUB_WORKSPACE/ps3dev/ppu/bin/ppu-gcc"
+          echo "PS3DEV=$GITHUB_WORKSPACE/ps3dev" >> "$GITHUB_ENV"
+          echo "PSL1GHT=$GITHUB_WORKSPACE/ps3dev" >> "$GITHUB_ENV"
+          echo "$GITHUB_WORKSPACE/ps3dev/bin" >> "$GITHUB_PATH"
+          echo "$GITHUB_WORKSPACE/ps3dev/ppu/bin" >> "$GITHUB_PATH"
+
+      - name: Verify compiler
+        run: |
+          ppu-gcc --version
+          test -f "$PSL1GHT/ppu_rules"
+
       - name: Install pthread-emb
         shell: bash
         run: |
@@ -11,3 +56,42 @@
           test -f "$PS3DEV/ppu/include/pthread.h"
           test -f "$PS3DEV/ppu/lib/libpthread.a"
           echo "pthread-emb instalado com sucesso"
+
+      - name: Build mbedTLS
+        working-directory: gr33n
+        run: sh deps/build-mbedtls.sh
+
+      - name: Build libSRTP
+        working-directory: gr33n
+        run: sh deps/build-libsrtp.sh
+
+      - name: Build usrsctp
+        working-directory: gr33n
+        run: sh deps/build-usrsctp.sh
+
+      - name: Build libpeer
+        working-directory: gr33n
+        run: sh deps/build-libpeer.sh
+
+      - name: Build Opus
+        working-directory: gr33n
+        run: sh deps/build-opus.sh
+
+      - name: Compile GR33N
+        working-directory: gr33n
+        run: make -j2
+
+      - name: Create PKG
+        working-directory: gr33n
+        run: make pkg
+
+      - name: Verify PKG
+        run: test -s gr33n/gr33n.pkg
+
+      - name: Upload PKG
+        uses: actions/upload-artifact@v4
+        with:
+          name: gr33n-ps3-pkg
+          path: gr33n/gr33n.pkg
+          if-no-files-found: error
+          retention-days: 14
