@@ -49,28 +49,53 @@ jobs:
             wget \
             curl \
             zlib1g-dev
+
           python3 --version
 
       - name: Install NVIDIA Cg Toolkit
         run: |
           set -e
+
           curl -fL \
             "https://developer.download.nvidia.com/cg/Cg_3.1/Cg-3.1_April2012_x86_64.tgz" \
             -o /tmp/cg.tgz
+
           sudo tar -xzf /tmp/cg.tgz -C /
+
+          CG_LIB_DIR="$(find /usr /usr/local /opt \
+            -type f -name 'libCg.so*' \
+            -printf '%h\n' 2>/dev/null | head -n 1)"
+
+          if [ -z "$CG_LIB_DIR" ]; then
+            echo "ERRO: libCg.so não encontrada"
+            find / -name 'libCg*' 2>/dev/null
+            exit 1
+          fi
+
+          echo "LD_LIBRARY_PATH=$CG_LIB_DIR:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+
+          echo "$CG_LIB_DIR" | sudo tee /etc/ld.so.conf.d/nvidia-cg.conf
+
           sudo ldconfig
-          find /usr -name 'libCg.so*' -o -name 'cgcomp' 2>/dev/null
+
+          echo "Biblioteca Cg encontrada em: $CG_LIB_DIR"
+          ldconfig -p | grep -i libCg
 
       - name: Download PS3 toolchain
         run: |
           set -e
+
           curl -fL \
             "https://cdn.hddj.top/ps3dev/ps3toolchain/releases/download/2026-06-09/ps3dev-92534e60-ubuntu-latest.tar.gz" \
             -o /tmp/ps3dev.tar.gz
+
           tar -xzf /tmp/ps3dev.tar.gz -C "$GITHUB_WORKSPACE"
+
           test -x "$GITHUB_WORKSPACE/ps3dev/ppu/bin/ppu-gcc"
+
           echo "PS3DEV=$GITHUB_WORKSPACE/ps3dev" >> "$GITHUB_ENV"
           echo "PSL1GHT=$GITHUB_WORKSPACE/ps3dev" >> "$GITHUB_ENV"
+
           echo "$GITHUB_WORKSPACE/ps3dev/bin" >> "$GITHUB_PATH"
           echo "$GITHUB_WORKSPACE/ps3dev/ppu/bin" >> "$GITHUB_PATH"
           echo "$GITHUB_WORKSPACE/ps3dev/spu/bin" >> "$GITHUB_PATH"
@@ -78,11 +103,15 @@ jobs:
       - name: Verify compiler and shaders
         run: |
           set -e
+
           ppu-gcc --version
+
           test -f "$PSL1GHT/ppu_rules"
+
           echo "PS3 toolchain encontrada"
+
           command -v cgcomp || {
-            echo "ERRO: cgcomp nao encontrado"
+            echo "ERRO: cgcomp não encontrado"
             exit 1
           }
 
@@ -90,17 +119,24 @@ jobs:
         shell: bash
         run: |
           set -e
+
           curl -fL \
             https://github.com/bucanero/pthread-emb-ps3/tarball/master \
             -o /tmp/pthread-emb.tar.gz
+
           mkdir -p pthread-emb
+
           tar -xzf /tmp/pthread-emb.tar.gz \
             --strip-components=1 \
             -C pthread-emb
+
           cd pthread-emb/platform/psl1ght
+
           make install
+
           test -f "$PS3DEV/ppu/include/pthread.h"
           test -f "$PS3DEV/ppu/lib/libpthread.a"
+
           echo "pthread-emb instalado"
 
       - name: Build mbedTLS
@@ -143,7 +179,9 @@ jobs:
         working-directory: gr33n
         run: |
           set -e
+
           test -s gr33n.self
+
           echo "GR33N SELF gerado"
 
       - name: Create PKG
@@ -155,7 +193,9 @@ jobs:
       - name: Verify PKG
         run: |
           set -e
+
           test -s gr33n/gr33n.pkg
+
           echo "PKG gerado com sucesso"
 
       - name: Upload PKG
