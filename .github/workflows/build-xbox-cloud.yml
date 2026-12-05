@@ -23,16 +23,10 @@ jobs:
           ref: main
           path: gr33n
 
-      - name: Setup Python 2.7
-        uses: actions/setup-python@v5
-        with:
-          python-version: '2.7.18'
-
       - name: Install dependencies
         run: |
           set -e
           sudo apt-get update
-
           sudo apt-get install -y \
             build-essential \
             autoconf \
@@ -50,43 +44,33 @@ jobs:
             patch \
             pkg-config \
             python3 \
+            python-is-python3 \
             texinfo \
             wget \
             curl \
             zlib1g-dev
-
-          python --version
+          python3 --version
 
       - name: Install NVIDIA Cg Toolkit
         run: |
           set -e
-
           curl -fL \
             "https://developer.download.nvidia.com/cg/Cg_3.1/Cg-3.1_April2012_x86_64.tgz" \
             -o /tmp/cg.tgz
-
           sudo tar -xzf /tmp/cg.tgz -C /
-
           sudo ldconfig
-
           find /usr -name 'libCg.so*' -o -name 'cgcomp' 2>/dev/null
 
       - name: Download PS3 toolchain
         run: |
           set -e
-
           curl -fL \
             "https://cdn.hddj.top/ps3dev/ps3toolchain/releases/download/2026-06-09/ps3dev-92534e60-ubuntu-latest.tar.gz" \
             -o /tmp/ps3dev.tar.gz
-
-          tar -xzf /tmp/ps3dev.tar.gz \
-            -C "$GITHUB_WORKSPACE"
-
+          tar -xzf /tmp/ps3dev.tar.gz -C "$GITHUB_WORKSPACE"
           test -x "$GITHUB_WORKSPACE/ps3dev/ppu/bin/ppu-gcc"
-
           echo "PS3DEV=$GITHUB_WORKSPACE/ps3dev" >> "$GITHUB_ENV"
           echo "PSL1GHT=$GITHUB_WORKSPACE/ps3dev" >> "$GITHUB_ENV"
-
           echo "$GITHUB_WORKSPACE/ps3dev/bin" >> "$GITHUB_PATH"
           echo "$GITHUB_WORKSPACE/ps3dev/ppu/bin" >> "$GITHUB_PATH"
           echo "$GITHUB_WORKSPACE/ps3dev/spu/bin" >> "$GITHUB_PATH"
@@ -94,13 +78,9 @@ jobs:
       - name: Verify compiler and shaders
         run: |
           set -e
-
           ppu-gcc --version
-
           test -f "$PSL1GHT/ppu_rules"
-
           echo "PS3 toolchain encontrada"
-
           command -v cgcomp || {
             echo "ERRO: cgcomp nao encontrado"
             exit 1
@@ -110,24 +90,17 @@ jobs:
         shell: bash
         run: |
           set -e
-
           curl -fL \
             https://github.com/bucanero/pthread-emb-ps3/tarball/master \
             -o /tmp/pthread-emb.tar.gz
-
           mkdir -p pthread-emb
-
           tar -xzf /tmp/pthread-emb.tar.gz \
             --strip-components=1 \
             -C pthread-emb
-
           cd pthread-emb/platform/psl1ght
-
           make install
-
           test -f "$PS3DEV/ppu/include/pthread.h"
           test -f "$PS3DEV/ppu/lib/libpthread.a"
-
           echo "pthread-emb instalado"
 
       - name: Build mbedTLS
